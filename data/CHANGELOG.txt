@@ -305,3 +305,22 @@ and (c) Konica Minolta Photo Imaging, Inc.):
   2383 stores at C0 M50 Y50 keep the same). Existing entries unchanged.
 - borders/35mm/: edge-print strips for agfa_print_cp30,
   crates/spektrafilm-io/src/film35.rs.
+
+2026-12-30: rebalance tungsten cine negatives from T (~2813 K) to BB3200 (3200 K):
+
+- profiles/: kodak_vision3_200t, kodak_vision3_500t (CC BY-SA 4.0 by Andrea
+  Volpato, modified), fujifilm_eterna_250, fujifilm_eterna_400,
+  fujifilm_eterna_vivid_160 and kodak_exr_100t switched from reference
+  illuminant "T" (NIST ~2813 K incandescent) to "BB3200" (3200 K tungsten,
+  matching Kodak and Fujifilm datasheets). Only info.reference_illuminant and
+  per-channel log_sensitivity offsets changed (rebalanced so an 18.4 % grey
+  under BB3200 exposes every layer to 1.0 through the hanatos2025 LUT;
+  characteristic curves, dye spectra, adaptation windows and couplers
+  unchanged).
+- couplers_presets.rs: treat BB<K> with K <= 4000 (not only names starting
+  with "T") as tungsten for colour negative cine stocks, keeping the six
+  stocks above on cine.tungsten and moving fujifilm_eterna_500 and
+  fujifilm_eterna_vivid_500 from cine.daylight to cine.tungsten.
+- filters/neutral_print_filters.json: TH-KG3 entries re-solved across all
+  thirteen colour papers with solve_neutral_filters (precision-f64) for the
+  six rebalanced stocks plus fujifilm_eterna_500 and fujifilm_eterna_vivid_500.

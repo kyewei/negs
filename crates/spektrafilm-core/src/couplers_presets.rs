@@ -70,12 +70,11 @@ pub fn apply_couplers_preset(film: &Profile, dir: &mut DirCouplersParams) {
     let defaults = table(presets, &["defaults", channel_model, polarity]);
     merge(defaults);
     if channel_model == "color" && polarity == "negative" && film.info.usage == "cine" {
-        let tungsten = film
-            .info
-            .reference_illuminant
-            .to_uppercase()
-            .starts_with('T');
-        let branch = if tungsten { "tungsten" } else { "daylight" };
+        let branch = if is_tungsten_illuminant(&film.info.reference_illuminant) {
+            "tungsten"
+        } else {
+            "daylight"
+        };
         merge(defaults.and_then(|d| table(d, &["cine", branch])));
     }
     if let Some(stock) = film.info.stock.as_deref() {
@@ -87,6 +86,17 @@ pub fn apply_couplers_preset(film: &Profile, dir: &mut DirCouplersParams) {
     fields.extend(merged);
     *dir = serde_json::from_value(Value::Object(fields))
         .expect("couplers.toml values fit DirCouplersParams");
+}
+
+/// Tungsten reference illuminant: `T` (incandescent) or a blackbody `BB<K>` at
+/// or below 4000 K (e.g. `BB3200` studio tungsten).
+fn is_tungsten_illuminant(name: &str) -> bool {
+    name.starts_with(['T', 't'])
+        || (name.get(..2).is_some_and(|p| p.eq_ignore_ascii_case("BB"))
+            && name[2..]
+                .parse::<f64>()
+                .ok()
+                .is_some_and(|t| t.is_finite() && t > 0.0 && t <= 4000.0))
 }
 
 #[cfg(test)]
@@ -125,6 +135,16 @@ mod tests {
         let unset = serde_json::to_value(DirCouplersParams::default()).unwrap();
         for key in PRESET_FIELDS {
             assert_eq!(unset[key], Value::Null, "{key} is unset by default");
+        }
+    }
+
+    #[test]
+    fn tungsten_illuminant_matches_t_and_low_cct_blackbodies() {
+        for name in ["T", "t", "BB3200", "bb3100", "BB2850", "BB4000"] {
+            assert!(is_tungsten_illuminant(name), "{name} should be tungsten");
+        }
+        for name in ["", "D55", "D65", "BB4001", "BB5500", "BB0", "BB-3200", "BBNaN", "BB"] {
+            assert!(!is_tungsten_illuminant(name), "{name} should not be tungsten");
         }
     }
 }

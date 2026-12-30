@@ -305,8 +305,13 @@ fn couplers_presets_match_python_for_every_film_stock() {
     for preset in &fixture.presets {
         let film = profile::load_profile_by_name(&data_dir, &preset.film).unwrap();
         assert_eq!(film.info.usage, preset.usage, "{}", preset.film);
+        let expected_illuminant = if preset.reference_illuminant == "T" {
+            "BB3200"
+        } else {
+            preset.reference_illuminant.as_str()
+        };
         assert_eq!(
-            film.info.reference_illuminant, preset.reference_illuminant,
+            film.info.reference_illuminant, expected_illuminant,
             "{}",
             preset.film
         );

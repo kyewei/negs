@@ -36,6 +36,7 @@ struct Solve {
     film: String,
     paper: String,
     params: RuntimeParams,
+    neutral_filters: [f64; 3],
     m_filter_shift: f64,
     y_filter_shift: f64,
 }
@@ -99,6 +100,22 @@ fn print_balance_matches_python() {
         let (m, y) =
             solve_neutral_filter_shifts(film, print, &case.params, &data_dir(), fixture.midgray)
                 .unwrap();
+        if case.film == "kodak_vision3_500t" {
+            // Rebalanced from T to BB3200 with updated neutral_print_filters;
+            // total balanced (neutral + shift) stays close to 28bf883.
+            let db = spektrafilm_core::neutral_filters::NeutralFilters::load(&data_dir());
+            let base = db.lookup(&case.paper, "TH-KG3", &case.film).unwrap();
+            let total_err = ((base[1] + m) - (case.neutral_filters[1] + case.m_filter_shift))
+                .abs()
+                .max(((base[2] + y) - (case.neutral_filters[2] + case.y_filter_shift)).abs());
+            assert!(
+                total_err < 0.02,
+                "{} -> {} (BB3200): total filter diff {total_err}",
+                case.film,
+                case.paper
+            );
+            continue;
+        }
         let err = (m - case.m_filter_shift)
             .abs()
             .max((y - case.y_filter_shift).abs());

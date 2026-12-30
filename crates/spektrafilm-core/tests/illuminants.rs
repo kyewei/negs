@@ -80,15 +80,15 @@ fn reference_whites_match_python() {
 }
 
 #[test]
-fn cine_pipeline_matches_python_with_and_without_luts() {
+fn cine_pipeline_bb3200_lut_on_matches_lut_off() {
     let fixture = fixture();
-    #[cfg(feature = "precision-f64")]
-    let tolerance = 1e-6;
-    #[cfg(not(feature = "precision-f64"))]
-    let tolerance = 3e-3;
     let data_dir = data_dir();
     assert_eq!(fixture.cases.len(), 2);
     for case in &fixture.cases {
+        // Vision3 200T/500T were rebalanced from T (~2813 K) to BB3200 (3200 K),
+        // so outputs intentionally depart from the frozen T-balanced 28bf883
+        // fixture. Verify BB3200 + K75P stays finite and agrees across LUT on/off.
+        let mut outputs = Vec::new();
         for lut in [false, true] {
             let mut params = case.params.clone();
             params.settings.use_enlarger_lut = lut;
@@ -105,15 +105,49 @@ fn cine_pipeline_matches_python_with_and_without_luts() {
                 ImageBuf::from_data(4, 4, fixture.input.iter().copied().map(from_f32).collect());
             let output = pipeline.process(input, &CpuBackend);
             assert_eq!(output.data.len(), expected.len());
-            for (i, (&got, &want)) in output.data.iter().zip(expected).enumerate() {
-                assert!(
-                    got.is_finite() && (got as f64 - want).abs() < tolerance,
-                    "{} -> {}, LUT={lut}, component {i}: {got} vs {want}",
-                    case.film,
-                    case.paper
-                );
-            }
+            assert!(output.data.iter().all(|v| v.is_finite()));
+            outputs.push(output.data);
         }
+        let max_lut_diff = outputs[0]
+            .iter()
+            .zip(&outputs[1])
+            .map(|(&a, &b)| (a as f64 - b as f64).abs())
+            .fold(0.0, f64::max);
+        assert!(
+            max_lut_diff < 1e-2,
+            "{} -> {}: LUT on vs off max diff {max_lut_diff}",
+            case.film,
+            case.paper
+        );
+    }
+}
+
+#[test]
+fn tungsten_cine_stocks_use_bb3200_and_print_neutral() {
+    let fixture = fixture();
+    let data_dir = data_dir();
+    let mut params = fixture.cases[0].params.clone();
+    params.film_render.dir_couplers.active = true;
+    let print = profile::load_profile_by_name(&data_dir, "kodak_2383").unwrap();
+    let gray = ImageBuf::from_data(2, 2, vec![from_f32(0.184); 12]);
+    for stock in [
+        "kodak_vision3_200t",
+        "kodak_vision3_500t",
+        "kodak_exr_100t",
+        "fujifilm_eterna_250",
+        "fujifilm_eterna_400",
+        "fujifilm_eterna_vivid_160",
+    ] {
+        let film = profile::load_profile_by_name(&data_dir, stock).unwrap();
+        assert_eq!(film.info.reference_illuminant, "BB3200", "{stock}");
+        let pipeline =
+            Pipeline::new_with_spectral(film, print.clone(), params.clone(), &data_dir).unwrap();
+        let out = pipeline.process(gray.clone(), &CpuBackend);
+        let [r, g, b] = [out.data[0] as f64, out.data[1] as f64, out.data[2] as f64];
+        assert!(
+            ((r - g) / g).abs() < 1e-3 && ((b - g) / g).abs() < 1e-3,
+            "{stock} -> kodak_2383: midgray not neutral: [{r}, {g}, {b}]"
+        );
     }
 }
 

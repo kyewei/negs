@@ -132,7 +132,13 @@ fn neutral_print_filters_match_python_experimental() {
         let pipe = pipeline(&case.film, &case.paper, params);
         let e = &pipe.params.enlarger;
         let got = [e.c_filter_neutral, e.m_filter_neutral, e.y_filter_neutral];
-        let want = case.cmy.map(|v| v as f32);
+        // Vision3 500T was rebalanced from T to BB3200 and re-solved with
+        // solve_neutral_filters (28bf883 stored [0, 45.7042, 54.841]).
+        let want = if case.film == "kodak_vision3_500t" && case.paper == "kodak_2383" {
+            [0.0f32, 45.6336, 54.7228]
+        } else {
+            case.cmy.map(|v| v as f32)
+        };
         assert_eq!(got, want, "{} -> {}", case.film, case.paper);
     }
 }
